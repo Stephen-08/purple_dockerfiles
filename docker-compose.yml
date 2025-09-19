@@ -1,0 +1,150 @@
+name: compreface
+
+services:
+  purple_sql:
+    image: mysql:latest
+    container_name: purple_sql
+    environment:
+      MYSQL_ROOT_PASSWORD: my-secret-pw
+      GOSU_VERSION: 1.17
+      MYSQL_MAJOR: innovation
+      MYSQL_VERSION: 9.3.0-1.el9
+      MYSQL_SHELL_VERSION: 9.3.0-1.el9
+    ports:
+      - "3306:3306"
+      - "33060:33060"
+    volumes:
+      - purple_volume:/var/lib/mysql
+    restart: unless-stopped
+    # This container runs on default bridge network (separate from compreface)
+
+  compreface-postgres-db:
+    image: exadel/compreface-postgres-db:1.2.0
+    container_name: compreface-postgres-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: frs
+      GOSU_VERSION: 1.11
+      LANG: en_US.utf8
+      PG_MAJOR: 11
+      PG_VERSION: 11.5-3.pgdg90+1
+      PGDATA: /var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    volumes:
+      - compreface_120_postgres-data:/var/lib/postgresql/data
+    networks:
+      - compreface_network
+    restart: always
+
+  compreface-admin:
+    image: exadel/compreface-admin:1.2.0
+    container_name: compreface-admin
+    environment:
+      POSTGRES_URL: jdbc:postgresql://compreface-postgres-db:5432/frs
+      EMAIL_FROM: ""
+      ADMIN_JAVA_OPTS: -Xmx1g
+      EMAIL_USERNAME: ""
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: postgres
+      SPRING_PROFILES_ACTIVE: dev
+      ENABLE_EMAIL_SERVER: false
+      MAX_REQUEST_SIZE: 10MB
+      MAX_FILE_SIZE: 5MB
+      EMAIL_HOST: smtp.gmail.com
+      EMAIL_PASSWORD: ""
+      JAVA_HOME: /opt/java/openjdk
+      LANG: en_US.UTF-8
+      LANGUAGE: en_US:en
+      LC_ALL: en_US.UTF-8
+      JAVA_VERSION: jdk-17.0.8+7
+      APPERY_API_KEY: 31083da7-cddf-4ffc-bf08-b96b0e0f662f
+    depends_on:
+      - compreface-postgres-db
+    networks:
+      - compreface_network
+    restart: always
+
+  compreface-api:
+    image: exadel/compreface-api:1.2.0
+    container_name: compreface-api
+    environment:
+      MAX_REQUEST_SIZE: 10MB
+      POSTGRES_USER: postgres
+      SPRING_PROFILES_ACTIVE: dev
+      SAVE_IMAGES_TO_DB: true
+      API_JAVA_OPTS: -Xmx4g
+      READ_TIMEOUT: 60000
+      POSTGRES_PASSWORD: postgres
+      MAX_FILE_SIZE: 5MB
+      POSTGRES_URL: jdbc:postgresql://compreface-postgres-db:5432/frs
+      CONNECTION_TIMEOUT: 10000
+      JAVA_HOME: /opt/java/openjdk
+      LANG: en_US.UTF-8
+      LANGUAGE: en_US:en
+      LC_ALL: en_US.UTF-8
+      JAVA_VERSION: jdk-17.0.8+7
+    depends_on:
+      - compreface-postgres-db
+    networks:
+      - compreface_network
+    restart: always
+
+  compreface-core:
+    image: exadel/compreface-core:1.2.0
+    container_name: compreface-core
+    environment:
+      IMG_LENGTH_LIMIT: 640
+      UWSGI_PROCESSES: 2
+      UWSGI_THREADS: 1
+      ML_PORT: 3000
+      LANG: C.UTF-8
+      GPG_KEY: E3FF2839C048B25C084DEBE9B26995E310250568
+      PYTHON_VERSION: 3.8.17
+      PYTHON_PIP_VERSION: 23.0.1
+      PYTHON_SETUPTOOLS_VERSION: 57.5.0
+      PYTHON_GET_PIP_URL: https://github.com/pypa/get-pip/raw/9af82b715db434abb94a0a6f3569f43e72157346/public/get-pip.py
+      PYTHON_GET_PIP_SHA256: 45a2bb8bf2bb5eff16fdd00faef6f29731831c7c59bd9fc2bf1f3bed511ff1fe
+      BE_VERSION: ""
+      APP_VERSION_STRING: ""
+      HOME: /app/ml
+      LC_ALL: C.UTF-8
+      PYTHONUNBUFFERED: 0
+      JOBLIB_MULTIPROCESSING: 0
+      GPU_IDX: -1
+      INTEL_OPTIMIZATION: false
+      FACE_DETECTION_PLUGIN: facenet.FaceDetector
+      CALCULATION_PLUGIN: facenet.Calculator
+      EXTRA_PLUGINS: facenet.LandmarksDetector,agegender.AgeDetector,agegender.GenderDetector,facenet.facemask.MaskDetector,facenet.PoseEstimator
+    ports:
+      - "3000:3000"
+    networks:
+      - compreface_network
+    restart: always
+
+  compreface-ui:
+    image: exadel/compreface-fe:1.2.0
+    container_name: compreface-ui
+    environment:
+      CLIENT_MAX_BODY_SIZE: 10M
+      PROXY_READ_TIMEOUT: 60000ms
+      PROXY_CONNECT_TIMEOUT: 10000ms
+      NGINX_VERSION: 1.21.1
+      NJS_VERSION: 0.6.1
+      PKG_RELEASE: 1~buster
+    ports:
+      - "8000:80"
+    networks:
+      - compreface_network
+    restart: always
+
+volumes:
+  purple_volume:
+    external: true
+  compreface_120_postgres-data:
+    external: true
+
+networks:
+  compreface_network:
+    driver: bridge
